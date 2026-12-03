@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#17110d">
+<title>Iliad</title>
+<style>
+@font-face { font-family: 'Caesar'; src: url('font/CaesarDressing-Regular.ttf'); }
+@font-face { font-family: 'Neo'; src: url('font/GFSNeohellenicBold.ttf'); }
+html, body, #canvas { margin: 0; padding: 0; border: 0; }
+body { color: #f3e6c4; background: #17110d; overflow: hidden; touch-action: none; font-family: 'Neo', sans-serif; }
+#canvas { display: block; width: 100vw; height: 100vh; }
+#canvas:focus { outline: none; }
+#avvio { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px;
+  background: radial-gradient(circle at 50% 35%, #5a2c16, #17110d 75%); z-index: 10; text-align: center; padding: 20px; }
+#avvio h1 { font-family: 'Caesar', serif; font-size: min(120px, 16vw); color: #e0a04a; margin: 0; letter-spacing: 2px; }
+#avvio .box { background: #2a1810; border: 2px solid #b5532a; border-radius: 16px; padding: 18px 30px; max-width: 640px; min-width: 260px; }
+#avvio .piccolo { font-size: 19px; color: #b3a38a; margin: 6px 0; }
+#avvio a { color: #e0a04a; }
+#stato { color: #e0a04a; font-size: 22px; min-height: 30px; }
+#stato progress { width: 360px; height: 18px; max-width: 80vw; }
+</style>
+$GODOT_HEAD_INCLUDE
+</head>
+<body>
+<canvas id="canvas">Il tuo browser non supporta i canvas.</canvas>
+<div id="avvio">
+  <h1>Iliad</h1>
+  <div class="box">
+    <p class="piccolo">Hai inquadrato un codice per giocare dal telefono? <a href="telefono.html">Apri la tua armata</a></p>
+  </div>
+  <div id="stato"></div>
+</div>
+<script src="js/vendor/qrcode.js"></script>
+<div id="versione" style="position:fixed;right:8px;bottom:6px;color:#5d6676;font-size:13px;z-index:11">versione __VERSIONE__</div>
+<script src="$GODOT_URL?v=__VERSIONE__"></script>
+<script type="module">
+import './js/ponte.js?v=__VERSIONE__';
+
+const GODOT_CONFIG = $GODOT_CONFIG;
+// ogni pubblicazione ha il suo numero: il browser non riusa la versione vecchia del gioco
+const VERSIONE = '__VERSIONE__';
+GODOT_CONFIG.mainPack = (GODOT_CONFIG.mainPack || 'index.pck') + '?v=' + VERSIONE;
+const engine = new Engine(GODOT_CONFIG);
+const stato = document.getElementById('stato');
+const q = new URLSearchParams(location.search);
+
+async function schermoAcceso() {
+  try { if ('wakeLock' in navigator) await navigator.wakeLock.request('screen'); } catch (e) { /* ok */ }
+  document.addEventListener('visibilitychange', async () => {
+    if (document.visibilityState === 'visible') { try { await navigator.wakeLock.request('screen'); } catch (e) { /* ok */ } }
+  });
+}
+
+let partito = false;
+async function parti() {
+  if (partito) return;
+  partito = true;
+  const missing = Engine.getMissingFeatures({ threads: false });
+  if (missing.length) {
+    stato.textContent = 'Questo browser non riesce ad aprire il gioco: ' + missing.join(', ');
+    return;
+  }
+  stato.innerHTML = 'Carico il gioco... <progress id="pr"></progress>';
+  const pr = document.getElementById('pr');
+  try {
+    await engine.startGame({
+      onProgress(cur, tot) { if (cur > 0 && tot > 0) { pr.value = cur; pr.max = tot; } },
+    });
+    document.getElementById('avvio').remove();
+    document.getElementById('versione').remove();
+  } catch (e) {
+    console.error(e);
+    stato.textContent = 'Errore: ' + (e?.message || e);
+  }
+}
+// si parte subito; l'audio e lo schermo acceso si sbloccano al primo tocco
+const sblocca = () => { schermoAcceso(); };
+document.addEventListener('pointerdown', sblocca, { once: true, capture: true });
+document.addEventListener('keydown', sblocca, { once: true, capture: true });
+parti();
+</script>
+</body>
+</html>

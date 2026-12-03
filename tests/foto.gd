@@ -55,6 +55,10 @@ func _giro() -> void:
 		await avanti(func(): return Motore.attore(main.s) == 0 and main.s.fase == "assedio")
 	main.ridisegna()
 	await scatta("2_tavolo")
+	main.vista3d = true
+	main.ridisegna()
+	await scatta("2b_3d", 40)
+	main.vista3d = false
 	if main.s.fase == "assedio" and main.s.g[0].mano.size() > 0:
 		main.sel = {"tipo": "mano", "c": main.s.g[0].mano[0]}
 		for c in main.s.g[0].mano:
@@ -69,6 +73,10 @@ func _giro() -> void:
 	await avanti(func(): return Motore.gorgone(main.s) and Motore.attore(main.s) == 0 and main.s.fase == "assedio" and Motore.forza(main.s, 1) > 0)
 	main.ridisegna()
 	await scatta("5_gorgone")
+	main.vista3d = true
+	main.ridisegna()
+	await scatta("5b_3d", 30)
+	main.vista3d = false
 	main.finestra = "regole"
 	for p in Regole.PAGINE.size():
 		main.pagina = p

@@ -44,6 +44,8 @@ var assedio_visto := 0
 var rng := RandomNumberGenerator.new()
 
 var strato: Control
+var t3d: Tavolo3D
+var vista3d := false         # miniature 3D al posto delle carte
 var sopra: Control
 var pos_gruppi := {}            # id del gruppo -> rettangolo sullo schermo
 var pos_giocatori := {}         # posto -> rettangolo dell'intestazione
@@ -66,6 +68,10 @@ func _ready() -> void:
 	sf.stretch_mode = TextureRect.STRETCH_SCALE
 	sf.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(sf)
+	t3d = Tavolo3D.new()
+	t3d.font = f_testo
+	t3d.visible = false
+	add_child(t3d)
 	strato = Control.new()
 	strato.set_anchors_preset(Control.PRESET_FULL_RECT)
 	strato.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -78,6 +84,7 @@ func _ready() -> void:
 	add_child(rete)
 	rete.evento.connect(_evento_rete)
 	salvato = rete.carica(CHIAVE)
+	vista3d = rete.carica("iliad_vista") == "3d"
 	get_viewport().size_changed.connect(ridisegna)
 	ridisegna()
 	if rete.web:
@@ -231,6 +238,7 @@ func ridisegna() -> void:
 		c.queue_free()
 	for c in sopra.get_children():
 		c.queue_free()
+	t3d.visible = schermo == "gioco" and vista3d and not s.is_empty()
 	match schermo:
 		"menu":
 			_menu()
@@ -701,7 +709,9 @@ func _gioco() -> void:
 	var hb := 62 * u
 	_barra(hb, att, tocca_a_me)
 	var m := 8 * u
-	if fuoco < 0:
+	if vista3d:
+		_gioco3d(hb, m, legali, tocca_a_me, att)
+	elif fuoco < 0:
 		# tavolo da spettatore (TV): tutti i giocatori su due file, il centro in mezzo
 		var sopra_n := int(ceil(np / 2.0))
 		var sotto_n := np - sopra_n
@@ -739,6 +749,64 @@ func _gioco() -> void:
 		_et("Passa lo schermo: gli altri non devono vedere le carte.", 32 * u, PERG, Vector2(0, H * 0.3 + 130 * u), W, 1, false, sopra)
 		_bottone("Mostra le mie carte", Rect2(W / 2 - 220 * u, H * 0.6, 440 * u, 76 * u), func(): coperto = false; ridisegna(), true, sopra)
 
+func _cambia_vista() -> void:
+	vista3d = not vista3d
+	rete.salva("iliad_vista", "3d" if vista3d else "carte")
+	sel = {}
+	ridisegna()
+
+## Il tavolo con le miniature: campo 3D, striscia con oracolo e premi in alto, mano in basso.
+func _gioco3d(hb: float, m: float, legali: Array, tocca_a_me: bool, att: int) -> void:
+	var hm := H * 0.215 if fuoco >= 0 else 0.0
+	var hc := H * 0.135
+	t3d.u = u
+	t3d.position = Vector2(0, hb + hc + m)
+	t3d.size = Vector2(W, H - hb - hc - m - hm)
+	_centro(Rect2(m, hb + m * 0.5, W - 2 * m, hc), legali, tocca_a_me)
+	var righe := []
+	for i in int(s.np):
+		var g: Dictionary = s.g[i]
+		var t := "%s   %d PV   armata %d   %d carte" % [g.nome, Motore.punti(s, i), Motore.forza(s, i), g.mano.size()]
+		if s.squadre:
+			t = "[%s] " % "ABC"[Motore.squadra(s, i)] + t
+		var segn := []
+		for coppia in [["Agamennone", s.agamennone], ["Atena", s.atena], ["Poseidone", s.poseidone]]:
+			if int(coppia[1]) == i:
+				segn.append(coppia[0])
+		if segn.size() > 0:
+			t += "   " + ", ".join(segn)
+		if g.passato and s.fase == "assedio":
+			t += "   ha passato"
+		righe.append(t)
+	# che cosa si può toccare sul campo
+	var cl := {}
+	for i in int(s.np):
+		for q in s.g[i].tavolo:
+			var id: int = q.id
+			if i == fuoco and tocca_a_me:
+				if sel.get("tipo") == "mano":
+					for mm in legali:
+						if mm.a == "gioca" and mm.c == sel.c and int(mm.su) == id:
+							cl[str(id)] = {"stato": Carta.ATTIVA, "azione": func(_c): _fai({"a": "gioca", "c": sel.c, "su": id})}
+				elif sel.get("tipo") == "tavolo" and int(sel.id) == id:
+					cl[str(id)] = {"stato": Carta.SCELTA, "azione": func(_c): sel = {}; ridisegna()}
+				else:
+					for mm in legali:
+						if mm.a == "attacca" and int(mm.da) == id:
+							cl[str(id)] = {"stato": Carta.ATTIVA, "azione": func(_c): sel = {"tipo": "tavolo", "id": id}; ridisegna()}
+							break
+			elif i != fuoco and tocca_a_me and not sel.is_empty():
+				var da := -1 if sel.get("tipo") == "mano" else int(sel.get("id", -99))
+				if sel.get("tipo") == "mano" and sel.c != "ca":
+					da = -99
+				for mm in legali:
+					if mm.a == "attacca" and int(mm.da) == da and int(mm.b) == i and int(mm.su) == id:
+						var alto: bool = mm.alto
+						cl[str(id) + (":alto" if alto else "")] = {"stato": Carta.BERSAGLIO, "azione": func(_c): _fai({"a": "attacca", "da": da, "b": i, "su": id, "alto": alto})}
+	t3d.aggiorna(s, fuoco, cl, righe)
+	if fuoco >= 0:
+		_mano(Rect2(m, H - hm, W - 2 * m, hm - m), legali, tocca_a_me)
+
 func _barra(hb: float, att: int, tocca_a_me: bool) -> void:
 	_pannello(Rect2(0, 0, W, hb), Color(0.05, 0.03, 0.02, 0.9), Color(0, 0, 0, 0), 0)
 	_greca(Rect2(0, hb - 10 * u, W, 10 * u))
@@ -753,6 +821,8 @@ func _barra(hb: float, att: int, tocca_a_me: bool) -> void:
 	_et("Assedio %d  %s" % [s.assedio, tipo], 28 * u, PERG, Vector2(180 * u, 9 * u), 330 * u)
 	var bl := 150 * u
 	var xb := W - 3 * (bl + 8 * u)
+	var lv3 := 190 * u
+	_bottone("Vista carte" if vista3d else "Vista 3D", Rect2(xb - lv3 - 8 * u, 5 * u, lv3, hb - 20 * u), _cambia_vista, vista3d, null, 24 * u)
 	_bottone("Regole", Rect2(xb, 5 * u, bl, hb - 20 * u), func(): finestra = "regole"; pagina = 0; ridisegna(), false, null, 24 * u)
 	_bottone("Diario", Rect2(xb + bl + 8 * u, 5 * u, bl, hb - 20 * u), func(): finestra = "diario"; ridisegna(), false, null, 24 * u)
 	_bottone("Menu", Rect2(xb + 2 * (bl + 8 * u), 5 * u, bl, hb - 20 * u), _al_menu, false, null, 24 * u)
@@ -775,9 +845,10 @@ func _barra(hb: float, att: int, tocca_a_me: bool) -> void:
 					t = "%s scarta le carte in più." % chi
 			if not ospite and not s.g[att].ia and not locali.has(att):
 				t += " (gioca da un altro schermo)"
-	_et(t, 28 * u, col, Vector2(520 * u, 9 * u), xb - 530 * u - 250 * u)
+	var con_ia: bool = not ospite and att >= 0 and not s.g[att].ia and not locali.has(att) and s.fase != "fine"
+	_et(t, 28 * u, col, Vector2(500 * u, 9 * u), xb - 516 * u - lv3 - (258 * u if con_ia else 0.0))
 	if not ospite and att >= 0 and not s.g[att].ia and not locali.has(att) and s.fase != "fine":
-		_bottone("Fai giocare l'IA", Rect2(xb - 250 * u, 5 * u, 240 * u, hb - 20 * u), func(): _fai(IA.scegli(s, int(cfg.livello), rng)), false, null, 22 * u)
+		_bottone("Fai giocare l'IA", Rect2(xb - 250 * u - lv3 - 8 * u, 5 * u, 240 * u, hb - 20 * u), func(): _fai(IA.scegli(s, int(cfg.livello), rng)), false, null, 22 * u)
 
 ## Il suggerimento su che cosa fare, scritto sopra la mano.
 func _suggerimento(att: int) -> String:
@@ -1122,7 +1193,7 @@ func _anima(vecchie: Dictionary, vecchi_g: Dictionary) -> void:
 				_lampo(pos_gruppi[id], Color(1, 0.85, 0.4))
 		"attacca":
 			var su := int(e.get("su", 0))
-			if not vecchie.has(su):
+			if vista3d or not vecchie.has(su):
 				return
 			var arrivo: Rect2 = vecchie[su]
 			var partenza: Rect2 = arrivo

@@ -27,7 +27,8 @@ func prepara(t: Texture2D, r: Rect2, st := NORMALE, d := {}) -> Carta:
 func _draw() -> void:
 	var r := Rect2(Vector2.ZERO, size)
 	# ombra sotto la carta
-	draw_rect(Rect2(Vector2(3, 4), size), Color(0, 0, 0, 0.35), true)
+	if tex:
+		draw_rect(Rect2(Vector2(3, 4), size), Color(0, 0, 0, 0.35), true)
 	var tinta := Color(0.55, 0.5, 0.48) if stato == SPENTA else Color.WHITE
 	if tex:
 		draw_texture_rect(tex, r, false, tinta)

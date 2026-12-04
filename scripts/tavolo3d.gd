@@ -14,6 +14,7 @@ const DIAMETRO_TROIA := 9.5
 const PASSO := 0.8            # distanza fra due opliti affiancati
 const RAGGIO_ARCO := 8.0      # curvatura della palizzata davanti all'armata
 const PEZZO_ARCO := 3.4       # larghezza di una palizzata
+const SCALA_PALI := 0.58      # la palizzata è bassa: arriva a metà oplita
 const FILA := 1.15            # distanza fra due file della falange
 const COLORI := [Color("d9a441"), Color("5c9bd6"), Color("d65c4a"), Color("6fbf73"), Color("b07cd8"), Color("e58c3a")]
 
@@ -109,7 +110,7 @@ func _ready() -> void:
 
 func _dati(nome: String) -> Dictionary:
 	if nome == "palizzata":   # non è un modello: si costruisce qui (vedi _fai_palizzata)
-		return {"scena": null, "scala": 1.0, "base": 0.0, "alt": 1.3}
+		return {"scena": null, "scala": 1.0, "base": 0.0, "alt": 1.3 * SCALA_PALI}
 	if not scene.has(nome):
 		var ps: PackedScene = load("res://assets/3d/%s.glb" % nome)
 		var prova := ps.instantiate()
@@ -238,7 +239,7 @@ func _voluti(s: Dictionary, fuoco: int) -> Dictionary:
 		var elem := []
 		if int(s.g[i].eroe) > 0:
 			# l'eroe sta davanti a tutte le unità, verso Troia, come un vero comandante
-			v["e%d" % i] = {"nome": EROI[int(s.g[i].eroe)], "pos": base - fuori * 3.6, "rot": rot, "g": i, "gruppo": -1, "sc": 1.0}
+			v["e%d" % i] = {"nome": EROI[int(s.g[i].eroe)], "pos": base - fuori * 2.9, "rot": rot, "g": i, "gruppo": -1, "sc": 1.0}
 		# le palizzate non stanno in fila con le unità: formano un arco davanti all'armata, pali verso il nemico
 		var pali := []
 		for q in s.g[i].tavolo:
@@ -246,11 +247,12 @@ func _voluti(s: Dictionary, fuoco: int) -> Dictionary:
 				pali.append(q)
 			else:
 				elem.append(q)
-		var fronte: Vector3 = base - fuori * 1.55
+		var fronte: Vector3 = base - fuori * 1.3
+		var r_arco := RAGGIO_ARCO * SCALA_PALI
 		for z in pali.size():
 			var ang := (z - (pali.size() - 1) / 2.0) * (PEZZO_ARCO / RAGGIO_ARCO)
-			var dove: Vector3 = fronte - lato * (RAGGIO_ARCO * sin(ang)) - fuori * (RAGGIO_ARCO * cos(ang) - RAGGIO_ARCO)
-			v["%d_b" % int(pali[z].id)] = {"nome": "palizzata", "pos": dove, "rot": rot + ang, "g": i, "gruppo": int(pali[z].id), "sc": 1.0, "k": "pa"}
+			var dove: Vector3 = fronte - lato * (r_arco * sin(ang)) - fuori * (r_arco * cos(ang) - r_arco)
+			v["%d_b" % int(pali[z].id)] = {"nome": "palizzata", "pos": dove, "rot": rot + ang, "g": i, "gruppo": int(pali[z].id), "sc": SCALA_PALI, "k": "pa"}
 		var larg := 0.0
 		var larghezze := []
 		for q in elem:

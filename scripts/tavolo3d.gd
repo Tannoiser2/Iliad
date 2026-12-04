@@ -7,11 +7,12 @@ extends SubViewportContainer
 
 const MODELLI := {"ar": "arcieri", "ca": "carro", "el": "elefante", "ba": "balista", "ct": "catapulta", "pa": "palizzata", "cv": "cavallo"}
 const EROI := {1: "patroclo", 2: "menelao", 3: "ulisse", 4: "aiace", 5: "achille", 6: "nestore"}
-const ALTEZZE := {"opliti": 1.25, "arcieri": 1.35, "carro": 1.8, "elefante": 2.8, "balista": 1.9, "catapulta": 2.4, "palizzata": 1.6, "cavallo": 2.5}
-const ALTEZZA_EROE := 2.0
-const DIAMETRO_TROIA := 6.2
-const PASSO := 0.62           # distanza fra due opliti affiancati
-const FILA := 0.9             # distanza fra due file della falange
+# Altezze in proporzione fra loro: il carro (cavalli e auriga) fa da misura, un uomo è alto 1,6
+const ALTEZZE := {"opliti": 1.6, "arcieri": 1.6, "carro": 1.8, "elefante": 3.4, "balista": 2.1, "catapulta": 2.8, "palizzata": 1.8, "cavallo": 3.7}
+const ALTEZZA_EROE := 2.3     # solo gli eroi sono più grandi: sono i comandanti
+const DIAMETRO_TROIA := 9.5
+const PASSO := 0.8            # distanza fra due opliti affiancati
+const FILA := 1.15            # distanza fra due file della falange
 const COLORI := [Color("d9a441"), Color("5c9bd6"), Color("d65c4a"), Color("6fbf73"), Color("b07cd8"), Color("e58c3a")]
 
 var vp: SubViewport
@@ -22,9 +23,9 @@ var font: Font
 var u := 1.0
 
 var imbardata := 0.0
-var inclinazione := 0.74
-var distanza := 15.5
-var centro := Vector3(0, 0.5, 1.0)
+var inclinazione := 0.8
+var distanza := 21.5
+var centro := Vector3(0, 0.5, 2.3)
 var tocchi := {}
 var trascina := false
 
@@ -118,7 +119,7 @@ func _dati(nome: String) -> Dictionary:
 		var alt: float = ALTEZZE.get(nome, ALTEZZA_EROE)   # gli eroi sono più alti dei soldati
 		var sc := alt / maxf(bb.size.y, 0.01)
 		if nome == "palizzata":
-			sc = 2.3 / maxf(bb.size.x, 0.01)
+			sc = 2.5 / maxf(bb.size.x, 0.01)
 		elif nome == "troia":
 			sc = DIAMETRO_TROIA / maxf(bb.size.x, 0.01)
 		scene[nome] = {"scena": ps, "scala": sc, "base": -bb.position.y * sc, "alt": bb.size.y * sc}
@@ -140,7 +141,7 @@ static func nome_modello(c: String) -> String:
 
 func _camera() -> void:
 	inclinazione = clampf(inclinazione, 0.3, 1.45)
-	distanza = clampf(distanza, 5.0, 42.0)
+	distanza = clampf(distanza, 5.0, 55.0)
 	centro.x = clampf(centro.x, -14, 14)
 	centro.z = clampf(centro.z, -12, 12)
 	var dir := Vector3(sin(imbardata) * cos(inclinazione), sin(inclinazione), cos(imbardata) * cos(inclinazione))
@@ -215,13 +216,13 @@ func _process(_d: float) -> void:
 ## Il posto di un giocatore: su un'ellisse più larga che profonda, come lo schermo.
 func _posto(a: float) -> Vector3:
 	var fx := clampf(size.x / maxf(size.y, 1.0) * 0.55, 0.95, 1.55)   # su schermi meno larghi (iPad) l'ellisse si stringe
-	return Vector3(sin(a) * raggio * fx, 0, cos(a) * raggio * 0.84)
+	return Vector3(sin(a) * raggio * fx, 0, cos(a) * raggio * 0.8)
 
 ## Posizione di ogni miniatura voluta dallo stato della partita.
 func _voluti(s: Dictionary, fuoco: int) -> Dictionary:
 	var v := {}
 	var np: int = s.np
-	raggio = 6.3 if np <= 4 else 6.8
+	raggio = 9.0 if np <= 4 else 9.4
 	var primo := maxi(fuoco, 0)
 	for i in np:
 		var k := (i - primo + np) % np
@@ -232,7 +233,8 @@ func _voluti(s: Dictionary, fuoco: int) -> Dictionary:
 		var rot := atan2(-fuori.x, -fuori.z)
 		var elem := []
 		if int(s.g[i].eroe) > 0:
-			elem.append({"eroe": int(s.g[i].eroe)})
+			# l'eroe sta davanti a tutte le unità, verso Troia, come un vero comandante
+			v["e%d" % i] = {"nome": EROI[int(s.g[i].eroe)], "pos": base - fuori * 2.0, "rot": rot, "g": i, "gruppo": -1, "sc": 1.0}
 		elem.append_array(s.g[i].tavolo)
 		var larg := 0.0
 		var larghezze := []
@@ -240,18 +242,22 @@ func _voluti(s: Dictionary, fuoco: int) -> Dictionary:
 			var l := 1.9
 			if q.has("k"):
 				if q.k == "fa":
-					l = Motore.val(q.c[0]) * PASSO + 0.7
+					l = Motore.val(q.c[0]) * PASSO + 0.8
 				elif q.k == "ar":
-					l = 1.3
+					l = 1.5
 				elif q.k == "el":
-					l = 2.6
+					l = 3.0
 					for carta in q.c:
-						l += 0.5 + 0.42 * maxi(Motore.val(carta) if Motore.oplita(carta) else 1, 1)
-				elif q.k == "ca" or q.k == "ba" or q.k == "ct" or q.k == "pa" or q.k == "cv":
-					l = 2.6
+						l += 0.6 + 0.5 * maxi(Motore.val(carta) if Motore.oplita(carta) else 1, 1)
+				elif q.k == "ca":
+					l = 1.9
+				elif q.k == "pa":
+					l = 2.9
+				elif q.k == "ba" or q.k == "ct" or q.k == "cv":
+					l = 2.8
 			larghezze.append(l)
 			larg += l
-		var spazio := 2.0 * raggio * 1.3 * sin(PI / maxi(np, 3)) if np > 2 else 18.0
+		var spazio := 2.0 * raggio * 1.25 * sin(PI / maxi(np, 3)) if np > 2 else 24.0
 		var stringi := minf(1.0, spazio / maxf(larg, 0.1))
 		var x := -larg * stringi / 2
 		for j in elem.size():
@@ -259,9 +265,6 @@ func _voluti(s: Dictionary, fuoco: int) -> Dictionary:
 			var l: float = larghezze[j] * stringi
 			var p := base + lato * (x + l / 2)
 			x += l
-			if q.has("eroe"):
-				v["e%d" % i] = {"nome": EROI[q.eroe], "pos": p + fuori * 1.2, "rot": rot, "g": i, "gruppo": -1, "sc": 1.0}
-				continue
 			var id: int = q.id
 			match q.k:
 				"fa":
@@ -278,18 +281,18 @@ func _voluti(s: Dictionary, fuoco: int) -> Dictionary:
 					var larg_el := 0.0
 					if q.k == "el":
 						for carta in q.c:
-							larg_el += 0.5 + 0.42 * maxi(Motore.val(carta) if Motore.oplita(carta) else 1, 1)
+							larg_el += 0.6 + 0.5 * maxi(Motore.val(carta) if Motore.oplita(carta) else 1, 1)
 					var pe: Vector3 = p - lato * (larg_el * 0.5 * stringi)
 					v["%d_b" % id] = {"nome": MODELLI[q.k], "pos": pe, "rot": rot, "g": i, "gruppo": id, "sc": 1.0, "k": q.k, "carico": q.c.size()}
 					if q.k == "el":
-						var xr := 1.3
+						var xr := 1.7
 						for c in q.c.size():
 							var carta: String = q.c[c]
 							var quanti: int = Motore.val(carta) if Motore.oplita(carta) else 1
 							for z in quanti:
-								v["%d_r%d_%d" % [id, c, z]] = {"nome": nome_modello(carta), "pos": pe + lato * ((xr + 0.42 * z) * stringi) + fuori * 0.3, "rot": rot, "g": i, "gruppo": id, "sc": 0.75,
-									"cavaliere": true, "primo": z == 0, "val": Motore.val(carta) * 2, "centro": pe + lato * ((xr + 0.42 * (quanti - 1) / 2.0) * stringi) + fuori * 0.3}
-							xr += 0.5 + 0.42 * quanti
+								v["%d_r%d_%d" % [id, c, z]] = {"nome": nome_modello(carta), "pos": pe + lato * ((xr + 0.5 * z) * stringi) + fuori * 0.3, "rot": rot, "g": i, "gruppo": id, "sc": 0.75,
+									"cavaliere": true, "primo": z == 0, "val": Motore.val(carta) * 2, "centro": pe + lato * ((xr + 0.5 * (quanti - 1) / 2.0) * stringi) + fuori * 0.3}
+							xr += 0.6 + 0.5 * quanti
 				_:
 					v["%d_b" % id] = {"nome": MODELLI[q.k], "pos": p, "rot": rot, "g": i, "gruppo": id, "sc": 1.0, "k": q.k}
 	return v
@@ -365,7 +368,7 @@ func aggiorna(s: Dictionary, fuoco: int, cliccabili: Dictionary, righe: Array) -
 			else:
 				# entra in campo dall'esterno, di corsa, con un piccolo salto finale
 				var fuori: Vector3 = w.pos.normalized() if w.pos.length() > 0.1 else Vector3(0, 0, 1)
-				nodo.position = w.pos + fuori * 7.0
+				nodo.position = w.pos + fuori * 9.0
 				var tw := create_tween()
 				tw.tween_property(nodo, "position", w.pos + Vector3(0, 0.35, 0), 0.4).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 				tw.tween_property(nodo, "position", w.pos, 0.15).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
@@ -399,7 +402,7 @@ func _anelli(s: Dictionary, fuoco: int) -> void:
 		var m: MeshInstance3D = cerchi[i]
 		m.visible = true
 		var pp := _posto(a)
-		m.scale = Vector3(2.7, 0.3, 2.7)
+		m.scale = Vector3(3.6, 0.3, 3.6)
 		m.position = pp + pp.normalized() * 0.5 + Vector3(0, 0.02, 0)
 		var col: Color = COLORI[i]
 		var di_turno: bool = att == i and s.fase != "fine"
@@ -416,7 +419,9 @@ func _scritte(s: Dictionary, voluti: Dictionary, cliccabili: Dictionary, righe: 
 	for i in np:
 		var a := ((i - primo + np) % np) * TAU / np
 		var pp := _posto(a)
-		var p := pp + pp.normalized() * 0.6 + Vector3(0, 3.6, 0)
+		var p := pp + pp.normalized() * 2.2 + Vector3(0, 4.2, 0)
+		if i == primo and fuoco >= 0:   # il cartello di chi guarda sta di lato, per non coprire la sua armata
+			p = pp + Vector3(-9.5, 0.4, 1.2)
 		var l := _cartello(str(righe[i]), 22 * u, COLORI[i], Motore.attore(s) == i and s.fase != "fine")
 		etichette.append({"nodo": l, "p": p})
 	# un solo numero per falange (il suo valore), uno per ogni carta sull'elefante, e le carte nel cavallo
@@ -552,12 +557,12 @@ func _entra_nel_cavallo(cavallo: Vector3) -> void:
 	for j in 3:
 		var m := _fai_mini("opliti")
 		mondo.add_child(m)
-		m.position = cavallo + fuori * (6.0 + j * 0.8) + Vector3(fuori.z, 0, -fuori.x) * (j - 1) * 0.5
+		m.position = cavallo + fuori * (7.0 + j * 1.0) + Vector3(fuori.z, 0, -fuori.x) * (j - 1) * 0.7
 		m.rotation.y = atan2(-fuori.x, -fuori.z)
 		var tw := create_tween()
 		tw.tween_interval(j * 0.12)
-		tw.tween_property(m, "position", cavallo + fuori * 0.9, 0.7).set_trans(Tween.TRANS_SINE)
-		tw.tween_property(m, "position", cavallo + Vector3(0, 0.9, 0), 0.3)
+		tw.tween_property(m, "position", cavallo + fuori * 1.2, 0.7).set_trans(Tween.TRANS_SINE)
+		tw.tween_property(m, "position", cavallo + Vector3(0, 1.4, 0), 0.3)
 		tw.parallel().tween_property(m, "scale", Vector3.ONE * 0.05, 0.3)
 		tw.tween_callback(_via.bind(m))
 
@@ -584,7 +589,7 @@ func _scontro(ult: Dictionary, attaccante: Node3D, colpiti: Array) -> void:
 	if arma == "ca":
 		# il carro carica fino al bersaglio
 		var tw := create_tween()
-		tw.tween_property(attaccante, "position", dove - verso.normalized() * 1.1, 0.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tw.tween_property(attaccante, "position", dove - verso.normalized() * 1.4, 0.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 		tw.tween_callback(_polvere.bind(dove))
 		for n in colpiti:
 			_muori(n, 0.6)

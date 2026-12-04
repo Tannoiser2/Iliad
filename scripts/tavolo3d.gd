@@ -12,6 +12,8 @@ const ALTEZZE := {"opliti": 1.6, "arcieri": 1.6, "carro": 1.8, "elefante": 3.4, 
 const ALTEZZA_EROE := 2.3     # solo gli eroi sono più grandi: sono i comandanti
 const DIAMETRO_TROIA := 9.5
 const PASSO := 0.8            # distanza fra due opliti affiancati
+const RAGGIO_ARCO := 8.0      # curvatura della palizzata davanti all'armata
+const PEZZO_ARCO := 3.4       # larghezza di una palizzata
 const FILA := 1.15            # distanza fra due file della falange
 const COLORI := [Color("d9a441"), Color("5c9bd6"), Color("d65c4a"), Color("6fbf73"), Color("b07cd8"), Color("e58c3a")]
 
@@ -24,8 +26,8 @@ var u := 1.0
 
 var imbardata := 0.0
 var inclinazione := 0.8
-var distanza := 21.5
-var centro := Vector3(0, 0.5, 2.3)
+var distanza := 24.5
+var centro := Vector3(0, 0.5, 2.2)
 var tocchi := {}
 var trascina := false
 
@@ -106,6 +108,8 @@ func _ready() -> void:
 # ------------------------------------------------------------------ modelli
 
 func _dati(nome: String) -> Dictionary:
+	if nome == "palizzata":   # non è un modello: si costruisce qui (vedi _fai_palizzata)
+		return {"scena": null, "scala": 1.0, "base": 0.0, "alt": 1.3}
 	if not scene.has(nome):
 		var ps: PackedScene = load("res://assets/3d/%s.glb" % nome)
 		var prova := ps.instantiate()
@@ -118,14 +122,14 @@ func _dati(nome: String) -> Dictionary:
 		prova.free()
 		var alt: float = ALTEZZE.get(nome, ALTEZZA_EROE)   # gli eroi sono più alti dei soldati
 		var sc := alt / maxf(bb.size.y, 0.01)
-		if nome == "palizzata":
-			sc = 2.5 / maxf(bb.size.x, 0.01)
-		elif nome == "troia":
+		if nome == "troia":
 			sc = DIAMETRO_TROIA / maxf(bb.size.x, 0.01)
 		scene[nome] = {"scena": ps, "scala": sc, "base": -bb.position.y * sc, "alt": bb.size.y * sc}
 	return scene[nome]
 
 func _fai_mini(nome: String, ingrandisci := 1.0) -> Node3D:
+	if nome == "palizzata":
+		return _fai_palizzata()
 	var d := _dati(nome)
 	var perno := Node3D.new()
 	var m: Node3D = d.scena.instantiate()
@@ -216,13 +220,13 @@ func _process(_d: float) -> void:
 ## Il posto di un giocatore: su un'ellisse più larga che profonda, come lo schermo.
 func _posto(a: float) -> Vector3:
 	var fx := clampf(size.x / maxf(size.y, 1.0) * 0.55, 0.95, 1.55)   # su schermi meno larghi (iPad) l'ellisse si stringe
-	return Vector3(sin(a) * raggio * fx, 0, cos(a) * raggio * 0.8)
+	return Vector3(sin(a) * raggio * fx, 0, cos(a) * raggio * 0.93)
 
 ## Posizione di ogni miniatura voluta dallo stato della partita.
 func _voluti(s: Dictionary, fuoco: int) -> Dictionary:
 	var v := {}
 	var np: int = s.np
-	raggio = 9.0 if np <= 4 else 9.4
+	raggio = 9.9 if np <= 4 else 10.3
 	var primo := maxi(fuoco, 0)
 	for i in np:
 		var k := (i - primo + np) % np
@@ -234,8 +238,19 @@ func _voluti(s: Dictionary, fuoco: int) -> Dictionary:
 		var elem := []
 		if int(s.g[i].eroe) > 0:
 			# l'eroe sta davanti a tutte le unità, verso Troia, come un vero comandante
-			v["e%d" % i] = {"nome": EROI[int(s.g[i].eroe)], "pos": base - fuori * 2.0, "rot": rot, "g": i, "gruppo": -1, "sc": 1.0}
-		elem.append_array(s.g[i].tavolo)
+			v["e%d" % i] = {"nome": EROI[int(s.g[i].eroe)], "pos": base - fuori * 3.6, "rot": rot, "g": i, "gruppo": -1, "sc": 1.0}
+		# le palizzate non stanno in fila con le unità: formano un arco davanti all'armata, pali verso il nemico
+		var pali := []
+		for q in s.g[i].tavolo:
+			if q.k == "pa":
+				pali.append(q)
+			else:
+				elem.append(q)
+		var fronte: Vector3 = base - fuori * 1.55
+		for z in pali.size():
+			var ang := (z - (pali.size() - 1) / 2.0) * (PEZZO_ARCO / RAGGIO_ARCO)
+			var dove: Vector3 = fronte - lato * (RAGGIO_ARCO * sin(ang)) - fuori * (RAGGIO_ARCO * cos(ang) - RAGGIO_ARCO)
+			v["%d_b" % int(pali[z].id)] = {"nome": "palizzata", "pos": dove, "rot": rot + ang, "g": i, "gruppo": int(pali[z].id), "sc": 1.0, "k": "pa"}
 		var larg := 0.0
 		var larghezze := []
 		for q in elem:
@@ -251,8 +266,6 @@ func _voluti(s: Dictionary, fuoco: int) -> Dictionary:
 						l += 0.6 + 0.5 * maxi(Motore.val(carta) if Motore.oplita(carta) else 1, 1)
 				elif q.k == "ca":
 					l = 1.9
-				elif q.k == "pa":
-					l = 2.9
 				elif q.k == "ba" or q.k == "ct" or q.k == "cv":
 					l = 2.8
 			larghezze.append(l)
@@ -630,3 +643,66 @@ func _vola(t: float, colpo: MeshInstance3D, da: Vector3, a: Vector3, altezza: fl
 	if t > 0.02 and colpo.position.distance_to(p) > 0.01:
 		colpo.look_at(p)
 	colpo.position = p
+
+## La palizzata: un tratto di terrapieno curvo con due file di pali appuntiti piegati in avanti.
+## Davanti (verso il nemico) è +Z; il pezzo è un arco del cerchio di raggio RAGGIO_ARCO.
+func _fai_palizzata() -> Node3D:
+	var perno := Node3D.new()
+	var mezzo := PEZZO_ARCO / RAGGIO_ARCO / 2.0
+	var punto := func(ang: float, r: float, y: float) -> Vector3:
+		return Vector3((RAGGIO_ARCO + r) * sin(ang), y, (RAGGIO_ARCO + r) * cos(ang) - RAGGIO_ARCO)
+	# il terrapieno
+	var profilo := [Vector2(-0.6, 0.0), Vector2(-0.25, 0.42), Vector2(0.1, 0.5), Vector2(0.55, 0.0)]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var passi := 12
+	for i in passi:
+		var a0 := lerpf(-mezzo, mezzo, float(i) / passi)
+		var a1 := lerpf(-mezzo, mezzo, float(i + 1) / passi)
+		for j in profilo.size() - 1:
+			var p00: Vector3 = punto.call(a0, profilo[j].x, profilo[j].y)
+			var p01: Vector3 = punto.call(a0, profilo[j + 1].x, profilo[j + 1].y)
+			var p10: Vector3 = punto.call(a1, profilo[j].x, profilo[j].y)
+			var p11: Vector3 = punto.call(a1, profilo[j + 1].x, profilo[j + 1].y)
+			for q in [p00, p10, p01, p01, p10, p11]:
+				st.add_vertex(q)
+	st.generate_normals()
+	var terra := MeshInstance3D.new()
+	terra.mesh = st.commit()
+	var mt := StandardMaterial3D.new()
+	mt.albedo_color = Color(0.33, 0.24, 0.15)
+	mt.roughness = 1.0
+	mt.cull_mode = BaseMaterial3D.CULL_DISABLED
+	terra.material_override = mt
+	perno.add_child(terra)
+	# i pali: una fila bassa molto inclinata davanti e una più dritta dietro, sfalsate
+	var caso := RandomNumberGenerator.new()
+	caso.seed = 7
+	var legni := []
+	for k in 3:
+		var ml := StandardMaterial3D.new()
+		ml.albedo_color = Color(0.36 - k * 0.05, 0.23 - k * 0.035, 0.12 - k * 0.02)
+		ml.roughness = 0.9
+		legni.append(ml)
+	for fila in 2:
+		var quanti := 12 if fila == 0 else 11
+		for k in quanti:
+			var ang := lerpf(-mezzo, mezzo, (k + 0.5 + fila * 0.5) / 12.0)
+			var lungo := (1.95 if fila == 0 else 1.6) + caso.randf_range(-0.15, 0.15)
+			var piega := deg_to_rad((62.0 if fila == 0 else 42.0) + caso.randf_range(-6, 6))
+			var radiale := Vector3(sin(ang + caso.randf_range(-0.05, 0.05)), 0, cos(ang))
+			var dir := (radiale * sin(piega) + Vector3.UP * cos(piega)).normalized()
+			var piede: Vector3 = punto.call(ang, 0.3 if fila == 0 else -0.05, 0.25 if fila == 0 else 0.4)
+			var palo := MeshInstance3D.new()
+			var cono := CylinderMesh.new()
+			cono.top_radius = 0.012
+			cono.bottom_radius = 0.1
+			cono.height = lungo
+			cono.radial_segments = 7
+			cono.rings = 1
+			palo.mesh = cono
+			palo.material_override = legni[caso.randi() % 3]
+			palo.basis = Basis(Quaternion(Vector3.UP, dir))
+			palo.position = piede + dir * (lungo * 0.5 - 0.25)
+			perno.add_child(palo)
+	return perno

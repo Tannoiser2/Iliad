@@ -28,7 +28,7 @@ si tocca una propria carta sul tavolo e poi la carta nemica da eliminare; per pa
 - `scripts/motore.gd` le regole (stato della partita in un dizionario, salvabile come JSON); `scripts/ia.gd` il giocatore artificiale;
   `scripts/main.gd` menu, tavolo, stanza online; `scripts/carta.gd` la carta; `scripts/regole.gd` il regolamento; `scripts/rete.gd` il ponte con il browser.
 - `web/` la pagina di avvio, il ponte con Firebase (`js/ponte.js`, `js/rete.js`) e la pagina dei telefoni (`telefono.html`, `js/telefono.js`).
-- `scripts/tavolo3d.gd` il campo 3D; `assets/3d` le 14 miniature e la città di Troia (Meshy, dalle illustrazioni delle carte, texture ridotte a 1024).
+- `scripts/tavolo3d.gd` il campo 3D (la palizzata è costruita qui: un terrapieno curvo con i pali verso il nemico, davanti all'armata); `assets/3d` le 14 miniature e la città di Troia (Meshy, dalle illustrazioni delle carte, texture ridotte a 1024).
 - `assets/carte`, `assets/segnalini` le immagini ricavate dal modulo di Tabletop Simulator con `tools/estrai_carte.py`.
 - `ludoteca/` la scheda e la copertina per la ludoteca.
 

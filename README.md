@@ -11,7 +11,9 @@ Fatta con Godot 4.7 (versione web): https://tannoiser2.github.io/Iliad/
 - **Online** con una stanza su Firebase: chi ospita apre la stanza, gli altri entrano con il codice di 4 lettere dal gioco completo
   oppure **dal telefono inquadrando il QR code** (pagina leggera in HTML, senza Godot). Si può anche usare la TV solo come tavolo.
 - La partita si salva da sola (nel browser e su Firebase) e si riprende con «Continua la partita salvata».
-- **Vista 3D** (pulsante in alto): le armate e gli eroi sono miniature sul campo attorno alle mura di Troia, al posto delle carte.
+- **Vista 3D** (pulsante in alto): le armate e gli eroi sono miniature su un panno verde attorno alla città di Troia, al posto delle carte.
+  Ogni carta Opliti schiera tanti opliti quanto il suo valore; la falange è un cuneo di file con un solo numero, il suo valore.
+  Le carte nascoste nel cavallo di Troia ci entrano di corsa e spariscono: sopra resta il loro numero.
   Entrano di corsa, i carri caricano, arcieri, baliste e catapulte tirano frecce, dardi e macigni, chi è colpito cade.
   La camera si muove con mouse e dita (un dito ruota, due dita zoom, rotazione e spostamento). La mano resta a carte.
 - Regolamento in italiano dentro il gioco (pulsante Regole), tradotto dall'edizione russa.
@@ -26,7 +28,7 @@ si tocca una propria carta sul tavolo e poi la carta nemica da eliminare; per pa
 - `scripts/motore.gd` le regole (stato della partita in un dizionario, salvabile come JSON); `scripts/ia.gd` il giocatore artificiale;
   `scripts/main.gd` menu, tavolo, stanza online; `scripts/carta.gd` la carta; `scripts/regole.gd` il regolamento; `scripts/rete.gd` il ponte con il browser.
 - `web/` la pagina di avvio, il ponte con Firebase (`js/ponte.js`, `js/rete.js`) e la pagina dei telefoni (`telefono.html`, `js/telefono.js`).
-- `scripts/tavolo3d.gd` il campo 3D; `assets/3d` le 14 miniature (Meshy, dalle illustrazioni delle carte, texture ridotte a 1024).
+- `scripts/tavolo3d.gd` il campo 3D; `assets/3d` le 14 miniature e la città di Troia (Meshy, dalle illustrazioni delle carte, texture ridotte a 1024).
 - `assets/carte`, `assets/segnalini` le immagini ricavate dal modulo di Tabletop Simulator con `tools/estrai_carte.py`.
 - `ludoteca/` la scheda e la copertina per la ludoteca.
 

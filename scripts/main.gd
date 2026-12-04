@@ -766,17 +766,18 @@ func _gioco3d(hb: float, m: float, legali: Array, tocca_a_me: bool, att: int) ->
 	var righe := []
 	for i in int(s.np):
 		var g: Dictionary = s.g[i]
-		var t := "%s   %d PV   armata %d   %d carte" % [g.nome, Motore.punti(s, i), Motore.forza(s, i), g.mano.size()]
+		var t := "%s   %d PV" % [g.nome, Motore.punti(s, i)]
 		if s.squadre:
 			t = "[%s] " % "ABC"[Motore.squadra(s, i)] + t
+		if g.passato and s.fase == "assedio":
+			t += "   ha passato"
+		t += "\narmata %d   %d carte" % [Motore.forza(s, i), g.mano.size()]
 		var segn := []
 		for coppia in [["Agamennone", s.agamennone], ["Atena", s.atena], ["Poseidone", s.poseidone]]:
 			if int(coppia[1]) == i:
 				segn.append(coppia[0])
 		if segn.size() > 0:
-			t += "   " + ", ".join(segn)
-		if g.passato and s.fase == "assedio":
-			t += "   ha passato"
+			t += "\n" + ", ".join(segn)
 		righe.append(t)
 	# che cosa si può toccare sul campo
 	var cl := {}

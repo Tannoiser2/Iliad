@@ -7,8 +7,11 @@ extends SubViewportContainer
 
 const MODELLI := {"ar": "arcieri", "ca": "carro", "el": "elefante", "ba": "balista", "ct": "catapulta", "pa": "palizzata", "cv": "cavallo"}
 const EROI := {1: "patroclo", 2: "menelao", 3: "ulisse", 4: "aiace", 5: "achille", 6: "nestore"}
-const ALTEZZE := {"opliti": 1.6, "arcieri": 1.6, "carro": 1.8, "elefante": 2.8, "balista": 1.9, "catapulta": 2.4, "palizzata": 1.6, "cavallo": 3.0}
+const ALTEZZE := {"opliti": 1.25, "arcieri": 1.35, "carro": 1.8, "elefante": 2.8, "balista": 1.9, "catapulta": 2.4, "palizzata": 1.6, "cavallo": 2.5}
 const ALTEZZA_EROE := 2.0
+const DIAMETRO_TROIA := 6.2
+const PASSO := 0.62           # distanza fra due opliti affiancati
+const FILA := 0.9             # distanza fra due file della falange
 const COLORI := [Color("d9a441"), Color("5c9bd6"), Color("d65c4a"), Color("6fbf73"), Color("b07cd8"), Color("e58c3a")]
 
 var vp: SubViewport
@@ -19,9 +22,9 @@ var font: Font
 var u := 1.0
 
 var imbardata := 0.0
-var inclinazione := 0.62
-var distanza := 14.5
-var centro := Vector3(0, 0.8, 0.9)
+var inclinazione := 0.74
+var distanza := 15.5
+var centro := Vector3(0, 0.5, 1.0)
 var tocchi := {}
 var trascina := false
 
@@ -67,23 +70,31 @@ func _ready() -> void:
 	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 	we.environment = env
 	mondo.add_child(we)
-	# il terreno: un disco di terra battuta
+	# il tavolo: un panno verde
 	var terra := MeshInstance3D.new()
-	var disco := CylinderMesh.new()
-	disco.top_radius = 22.0
-	disco.bottom_radius = 22.0
-	disco.height = 0.2
-	disco.radial_segments = 64
-	terra.mesh = disco
+	var piano := BoxMesh.new()
+	piano.size = Vector3(90, 0.2, 70)
+	terra.mesh = piano
 	var mt := StandardMaterial3D.new()
-	mt.albedo_color = Color(0.5, 0.41, 0.3)
+	var rumore := FastNoiseLite.new()
+	rumore.frequency = 0.5
+	var trama := NoiseTexture2D.new()
+	trama.width = 256
+	trama.height = 256
+	trama.seamless = true
+	trama.noise = rumore
+	var sfum := Gradient.new()
+	sfum.set_color(0, Color(0.045, 0.2, 0.11))
+	sfum.set_color(1, Color(0.085, 0.29, 0.16))
+	trama.color_ramp = sfum
+	mt.albedo_texture = trama
+	mt.uv1_scale = Vector3(40, 30, 1)
 	mt.roughness = 1.0
 	terra.material_override = mt
 	terra.position.y = -0.1
 	mondo.add_child(terra)
-	# le mura di Troia al centro
-	var mura := _fai_mini("palizzata", 1.8)
-	mura.rotation.y = PI
+	# la città di Troia al centro, con la porta verso chi guarda
+	var mura := _fai_mini("troia")
 	mondo.add_child(mura)
 	sopra = Control.new()
 	sopra.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -108,6 +119,8 @@ func _dati(nome: String) -> Dictionary:
 		var sc := alt / maxf(bb.size.y, 0.01)
 		if nome == "palizzata":
 			sc = 2.3 / maxf(bb.size.x, 0.01)
+		elif nome == "troia":
+			sc = DIAMETRO_TROIA / maxf(bb.size.x, 0.01)
 		scene[nome] = {"scena": ps, "scala": sc, "base": -bb.position.y * sc, "alt": bb.size.y * sc}
 	return scene[nome]
 
@@ -202,13 +215,13 @@ func _process(_d: float) -> void:
 ## Il posto di un giocatore: su un'ellisse più larga che profonda, come lo schermo.
 func _posto(a: float) -> Vector3:
 	var fx := clampf(size.x / maxf(size.y, 1.0) * 0.55, 0.95, 1.55)   # su schermi meno larghi (iPad) l'ellisse si stringe
-	return Vector3(sin(a) * raggio * fx, 0, cos(a) * raggio * 0.72)
+	return Vector3(sin(a) * raggio * fx, 0, cos(a) * raggio * 0.84)
 
 ## Posizione di ogni miniatura voluta dallo stato della partita.
 func _voluti(s: Dictionary, fuoco: int) -> Dictionary:
 	var v := {}
 	var np: int = s.np
-	raggio = 5.0 if np == 2 else (6.0 if np <= 4 else 6.8)
+	raggio = 6.3 if np <= 4 else 6.8
 	var primo := maxi(fuoco, 0)
 	for i in np:
 		var k := (i - primo + np) % np
@@ -226,8 +239,14 @@ func _voluti(s: Dictionary, fuoco: int) -> Dictionary:
 		for q in elem:
 			var l := 1.9
 			if q.has("k"):
-				if q.k == "el":
-					l = 2.6 + 1.1 * q.c.size()
+				if q.k == "fa":
+					l = Motore.val(q.c[0]) * PASSO + 0.7
+				elif q.k == "ar":
+					l = 1.3
+				elif q.k == "el":
+					l = 2.6
+					for carta in q.c:
+						l += 0.5 + 0.42 * maxi(Motore.val(carta) if Motore.oplita(carta) else 1, 1)
 				elif q.k == "ca" or q.k == "ba" or q.k == "ct" or q.k == "pa" or q.k == "cv":
 					l = 2.6
 			larghezze.append(l)
@@ -246,15 +265,31 @@ func _voluti(s: Dictionary, fuoco: int) -> Dictionary:
 			var id: int = q.id
 			match q.k:
 				"fa":
+					# ogni carta è una fila con tanti opliti quanto il suo valore: la più forte davanti,
+					# le altre dietro, così la falange prende la forma di un cuneo
+					var forza := Motore.forza_gruppo(q)
 					for c in q.c.size():
 						var val: int = Motore.val(q.c[c])
-						v["%d_%d" % [id, c]] = {"nome": "opliti", "pos": p + fuori * (c * 1.15), "rot": rot, "g": i, "gruppo": id, "sc": 0.82 + 0.07 * val, "val": val, "ind": c, "n": q.c.size(), "forza": Motore.forza_gruppo(q)}
+						var fila: Vector3 = p + fuori * (c * FILA)
+						for z in val:
+							v["%d_%d_%d" % [id, c, z]] = {"nome": "opliti", "pos": fila + lato * ((z - (val - 1) / 2.0) * PASSO * stringi), "rot": rot, "g": i, "gruppo": id, "sc": 1.0,
+								"ind": c, "n": q.c.size(), "forza": forza, "fila": fila, "primo": z == 0, "largo": val}
 				"el", "cv":
-					v["%d_b" % id] = {"nome": MODELLI[q.k], "pos": p - lato * (0.55 * q.c.size() * stringi if q.k == "el" else 0.0), "rot": rot, "g": i, "gruppo": id, "sc": 1.0, "k": q.k, "carico": q.c.size()}
+					var larg_el := 0.0
 					if q.k == "el":
+						for carta in q.c:
+							larg_el += 0.5 + 0.42 * maxi(Motore.val(carta) if Motore.oplita(carta) else 1, 1)
+					var pe: Vector3 = p - lato * (larg_el * 0.5 * stringi)
+					v["%d_b" % id] = {"nome": MODELLI[q.k], "pos": pe, "rot": rot, "g": i, "gruppo": id, "sc": 1.0, "k": q.k, "carico": q.c.size()}
+					if q.k == "el":
+						var xr := 1.3
 						for c in q.c.size():
 							var carta: String = q.c[c]
-							v["%d_r%d" % [id, c]] = {"nome": nome_modello(carta), "pos": p + lato * ((0.9 + 1.1 * c) * stringi) + fuori * 0.3, "rot": rot, "g": i, "gruppo": id, "sc": 0.8, "val": Motore.val(carta) * 2, "cavaliere": true}
+							var quanti: int = Motore.val(carta) if Motore.oplita(carta) else 1
+							for z in quanti:
+								v["%d_r%d_%d" % [id, c, z]] = {"nome": nome_modello(carta), "pos": pe + lato * ((xr + 0.42 * z) * stringi) + fuori * 0.3, "rot": rot, "g": i, "gruppo": id, "sc": 0.75,
+									"cavaliere": true, "primo": z == 0, "val": Motore.val(carta) * 2, "centro": pe + lato * ((xr + 0.42 * (quanti - 1) / 2.0) * stringi) + fuori * 0.3}
+							xr += 0.5 + 0.42 * quanti
 				_:
 					v["%d_b" % id] = {"nome": MODELLI[q.k], "pos": p, "rot": rot, "g": i, "gruppo": id, "sc": 1.0, "k": q.k}
 	return v
@@ -270,8 +305,22 @@ func aggiorna(s: Dictionary, fuoco: int, cliccabili: Dictionary, righe: Array) -
 	ultimo_n = int(s.n)
 	var ult: Dictionary = s.ult if cambiato and not nuova else {}
 	var attacco: bool = ult.get("a", "") == "attacca"
+	# se è stato colpito l'oplita più forte di una falange sparisce la prima fila e le altre avanzano
+	if attacco and bool(ult.get("alto", false)):
+		var cambi := {}
+		for k in mini.keys():
+			var d: Dictionary = mini[k]
+			if int(d.gruppo) != int(ult.su) or int(d.giocatore) != int(ult.b):
+				continue
+			var pz: PackedStringArray = str(k).split("_")
+			if pz.size() == 3 and not pz[1].begins_with("r"):
+				cambi[k] = "via_%s" % k if int(pz[1]) == 0 else "%s_%d_%s" % [pz[0], int(pz[1]) - 1, pz[2]]
+		var nuovi := {}
+		for k in cambi:
+			nuovi[cambi[k]] = mini[k]
+			mini.erase(k)
+		mini.merge(nuovi)
 	# chi sparisce
-	var bersaglio_pos := Vector3.ZERO
 	var attaccante: Node3D = null
 	var colpiti := []
 	for k in mini.keys():
@@ -281,17 +330,19 @@ func aggiorna(s: Dictionary, fuoco: int, cliccabili: Dictionary, righe: Array) -
 		mini.erase(k)
 		if nuova:
 			d.nodo.queue_free()
-		elif attacco and int(d.gruppo) == int(ult.su) and int(d.giocatore) == int(ult.b) and (k.ends_with("_b") or d.nome == nome_modello(str(ult.x))) and colpiti.is_empty():
+		elif attacco and int(d.gruppo) == int(ult.su) and int(d.giocatore) == int(ult.b) and (str(k).ends_with("_b") or d.nome == nome_modello(str(ult.x))):
 			colpiti.append(d.nodo)
-			bersaglio_pos = d.nodo.position
 		elif attacco and int(d.gruppo) == int(ult.da) and int(d.giocatore) == int(ult.g) and attaccante == null and d.nome == nome_modello(str(ult.c)):
 			attaccante = d.nodo
 		else:
 			_muori(d.nodo, 0.0)
 	if attacco and colpiti.size() > 0:
-		_scontro(ult, attaccante, colpiti[0], bersaglio_pos, s)
+		_scontro(ult, attaccante, colpiti)
 	elif attaccante != null:
 		_muori(attaccante, 0.0)
+	# una carta entra nel cavallo di Troia: un soldato corre dentro e sparisce
+	if ult.get("a", "") == "gioca" and str(ult.get("c", "")) == "?" and voluti.has("%d_b" % int(ult.get("id", -1))):
+		_entra_nel_cavallo(voluti["%d_b" % int(ult.id)].pos)
 	# chi arriva e chi si sposta
 	for k in voluti:
 		var w: Dictionary = voluti[k]
@@ -366,28 +417,30 @@ func _scritte(s: Dictionary, voluti: Dictionary, cliccabili: Dictionary, righe: 
 		var a := ((i - primo + np) % np) * TAU / np
 		var pp := _posto(a)
 		var p := pp + pp.normalized() * 0.6 + Vector3(0, 3.6, 0)
-		var l := _cartello(str(righe[i]), 24 * u, COLORI[i], Motore.attore(s) == i and s.fase != "fine")
+		var l := _cartello(str(righe[i]), 22 * u, COLORI[i], Motore.attore(s) == i and s.fase != "fine")
 		etichette.append({"nodo": l, "p": p})
-	# valori sopra le miniature
+	# un solo numero per falange (il suo valore), uno per ogni carta sull'elefante, e le carte nel cavallo
 	var fatti := {}
 	for k in voluti:
 		var w: Dictionary = voluti[k]
 		var alto: float = _dati(w.nome).alt * w.sc
-		if w.has("val") and not w.get("cavaliere", false):
-			etichette.append({"nodo": _numero(str(w.val), 22 * u, Color("f3e6c4")), "p": w.pos + Vector3(0, alto + 0.15, 0)})
-			if int(w.n) > 1 and int(w.ind) == 0 and not fatti.has(w.gruppo):
+		if w.has("ind"):
+			if int(w.ind) == 0 and not fatti.has(w.gruppo):
 				fatti[w.gruppo] = true
-				etichette.append({"nodo": _numero("falange %d" % w.forza, 24 * u, Color("e0a04a")), "p": w.pos + Vector3(0, alto + 0.75, 0)})
+				etichette.append({"nodo": _numero(str(w.forza), 34 * u, Color("f6c66a")), "p": w.fila + Vector3(0, alto + 0.55, 0)})
 		elif w.get("cavaliere", false):
-			etichette.append({"nodo": _numero("%d (doppio)" % w.val, 20 * u, Color("f3e6c4")), "p": w.pos + Vector3(0, alto + 0.15, 0)})
+			if w.primo:
+				etichette.append({"nodo": _numero("%d (doppio)" % w.val, 22 * u, Color("f3e6c4")), "p": w.centro + Vector3(0, alto + 0.25, 0)})
 		elif w.get("k", "") == "cv" and int(w.carico) > 0:
-			etichette.append({"nodo": _numero("%d nascoste" % w.carico, 22 * u, Color("e0a04a")), "p": w.pos + Vector3(0, alto + 0.2, 0)})
+			etichette.append({"nodo": _numero(str(w.carico), 38 * u, Color("f6c66a")), "p": w.pos + Vector3(0, alto + 0.3, 0)})
 	# punti da toccare (attaccanti, destinazioni, bersagli)
 	for chiave in cliccabili:
 		var d: Dictionary = cliccabili[chiave]
 		var parti: PackedStringArray = str(chiave).split(":")
 		var id := int(parti[0])
-		var cerca := ""
+		var dove := Vector3.ZERO
+		var largo := 1
+		var trovato := false
 		for k in voluti:
 			var w: Dictionary = voluti[k]
 			if int(w.gruppo) != id or w.get("cavaliere", false):
@@ -396,12 +449,13 @@ func _scritte(s: Dictionary, voluti: Dictionary, cliccabili: Dictionary, righe: 
 				var voglio: int = 0 if parti.size() > 1 else int(w.n) - 1
 				if int(w.ind) != voglio:
 					continue
-			cerca = k
-		if cerca == "":
-			continue
-		var w: Dictionary = voluti[cerca]
-		var b := _punto(int(d.stato), d.azione)
-		punti.append({"nodo": b, "p": w.pos + Vector3(0, _dati(w.nome).alt * w.sc * 0.5, 0)})
+				dove = w.fila + Vector3(0, 0.6, 0)
+				largo = int(w.largo)
+			else:
+				dove = w.pos + Vector3(0, _dati(w.nome).alt * 0.5, 0)
+			trovato = true
+		if trovato:
+			punti.append({"nodo": _punto(int(d.stato), d.azione, largo), "p": dove})
 
 func _cartello(t: String, dim: float, col: Color, acceso: bool) -> Control:
 	var p := PanelContainer.new()
@@ -421,6 +475,7 @@ func _cartello(t: String, dim: float, col: Color, acceso: bool) -> Control:
 	l.add_theme_font_override("font", font)
 	l.add_theme_font_size_override("font_size", int(dim))
 	l.add_theme_color_override("font_color", Color("f3e6c4"))
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.add_child(l)
 	sopra.add_child(p)
@@ -441,10 +496,10 @@ func _numero(t: String, dim: float, col: Color) -> Control:
 	l.size = l.get_combined_minimum_size()
 	return l
 
-func _punto(stato: int, azione: Callable) -> Control:
+func _punto(stato: int, azione: Callable, largo := 1) -> Control:
 	var c := Carta.new()
 	var lato := 110 * u
-	c.prepara(null, Rect2(0, 0, lato, lato * 1.25), stato)
+	c.prepara(null, Rect2(0, 0, lato * (1.0 + 0.3 * (largo - 1)), lato * 1.1), stato)
 	if azione.is_valid():
 		c.toccata.connect(azione)
 	sopra.add_child(c)
@@ -492,8 +547,26 @@ func _muori(nodo: Node3D, ritardo: float) -> void:
 	tw.tween_property(nodo, "position:y", -1.6, 0.5)
 	tw.tween_callback(_via.bind(nodo))
 
-func _scontro(ult: Dictionary, attaccante: Node3D, colpito: Node3D, dove: Vector3, s: Dictionary) -> void:
+func _entra_nel_cavallo(cavallo: Vector3) -> void:
+	var fuori := cavallo.normalized() if cavallo.length() > 0.1 else Vector3(0, 0, 1)
+	for j in 3:
+		var m := _fai_mini("opliti")
+		mondo.add_child(m)
+		m.position = cavallo + fuori * (6.0 + j * 0.8) + Vector3(fuori.z, 0, -fuori.x) * (j - 1) * 0.5
+		m.rotation.y = atan2(-fuori.x, -fuori.z)
+		var tw := create_tween()
+		tw.tween_interval(j * 0.12)
+		tw.tween_property(m, "position", cavallo + fuori * 0.9, 0.7).set_trans(Tween.TRANS_SINE)
+		tw.tween_property(m, "position", cavallo + Vector3(0, 0.9, 0), 0.3)
+		tw.parallel().tween_property(m, "scale", Vector3.ONE * 0.05, 0.3)
+		tw.tween_callback(_via.bind(m))
+
+func _scontro(ult: Dictionary, attaccante: Node3D, colpiti: Array) -> void:
 	var arma := str(ult.c)
+	var dove := Vector3.ZERO
+	for n in colpiti:
+		dove += n.position
+	dove /= colpiti.size()
 	if attaccante == null:
 		# il carro che attacca dalla mano arriva da fuori campo
 		attaccante = _fai_mini(nome_modello(arma))
@@ -513,7 +586,8 @@ func _scontro(ult: Dictionary, attaccante: Node3D, colpito: Node3D, dove: Vector
 		var tw := create_tween()
 		tw.tween_property(attaccante, "position", dove - verso.normalized() * 1.1, 0.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 		tw.tween_callback(_polvere.bind(dove))
-		_muori(colpito, 0.6)
+		for n in colpiti:
+			_muori(n, 0.6)
 		_muori(attaccante, 0.9)
 		return
 	# arcieri, balista e catapulta tirano: freccia, dardo o macigno in parabola
@@ -539,7 +613,8 @@ func _scontro(ult: Dictionary, attaccante: Node3D, colpito: Node3D, dove: Vector
 	tw.tween_method(_vola.bind(colpo, parte + su, dove + Vector3(0, 0.6, 0), altezza), 0.0, 1.0, durata)
 	tw.tween_callback(_via.bind(colpo))
 	tw.tween_callback(_polvere.bind(dove))
-	_muori(colpito, durata)
+	for n in colpiti:
+		_muori(n, durata)
 	_muori(attaccante, durata + 0.3)
 
 func _vola(t: float, colpo: MeshInstance3D, da: Vector3, a: Vector3, altezza: float) -> void:
